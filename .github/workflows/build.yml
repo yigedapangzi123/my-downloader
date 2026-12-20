@@ -1,0 +1,107 @@
+这是**最后一步**！放好这个自动化脚本后，GitHub 的云电脑就会**立刻自动开机，为你打包生成 Windows版 和 苹果 Mac M芯片版 的安装包**。
+
+按下面三步走：
+
+---
+
+### 第一步：点击链接创建自动化脚本
+
+👉 **[点击这里创建自动打包脚本](https://github.com/yigedapangzi123/my-downloader/new/main?filename=.github%2Fworkflows%2Fbuild.yml)**
+
+*(如果页面没自动填文件名，就在上方文件名框里填：`.github/workflows/build.yml`)*
+
+---
+
+### 第二步：复制粘贴以下脚本代码
+
+点击代码框右上角的 **Copy（复制）**，完整粘贴到网页空白编辑框中：
+
+```yaml
+name: Build Desktop Clients
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: 打包 Windows 客户端
+    runs-on: windows-latest
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 打包成单文件 Exe
+        run: |
+          pyinstaller --noconfirm --clean --windowed --onefile --name FluxDown desktop.py
+
+      - name: 上传 Windows 安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: FluxDown-Windows-客户端
+          path: dist/FluxDown.exe
+
+  build-macos:
+    name: 打包 Mac M芯片 原生客户端
+    runs-on: macos-14   # 微软官方配置的 Apple Silicon (M系列ARM64) 真实云电脑
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 打包 Mac 原生应用
+        run: |
+          pyinstaller --noconfirm --clean --windowed --onedir --name FluxDown desktop.py
+          hdiutil create -volname "FluxDown" -srcfolder dist/FluxDown.app -ov -format UDZO FluxDown-macOS-AppleSilicon.dmg
+
+      - name: 上传 Mac 安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: FluxDown-Mac-M芯片客户端
+          path: FluxDown-macOS-AppleSilicon.dmg
+```
+
+---
+
+### 第三步：保存并触发自动编译
+
+1. 粘贴完成后，点击右上角绿色的 **`Commit changes...`** 按钮。
+2. 弹出的窗口直接点绿色的 **`Commit changes`** 提交保存。
+
+---
+
+### 接下来如何下载做好的客户端？
+
+提交成功的那一瞬间，GitHub 云端已经在自动打包了！获取下载链接非常简单：
+
+1. 点击仓库顶部菜单栏的 **`Actions`**（在 Code、Issues 旁边）。
+2. 你会看到一个名为 **`Build Desktop Clients`** 的任务正在运行（前面有一个黄色旋转小圆圈）。
+3. 等待大约 **3 到 5 分钟**，黄色图标会变成 **绿色对勾 ✔**。
+4. 点击这个任务名字进去，页面滑到最底部的 **`Artifacts`（成品区）**：
+   * 看到 **`FluxDown-Windows-客户端`**：点击就能直接下载你的 Windows 版应用！
+   * 看到 **`FluxDown-Mac-M芯片客户端`**：点击就能直接下载苹果 M 芯片的 `.dmg` 安装包！
+
+你点完保存后，去点击顶部的 **Actions** 看看，截图发给我！
