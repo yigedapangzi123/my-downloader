@@ -1,65 +1,166 @@
-name: Build FluxDown Clients
+name: FluxDown Desktop Builder
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  build-windows:
-    name: Build Windows x64
+
+  windows:
+
+    name: Windows x64
+
     runs-on: windows-latest
+
+    timeout-minutes: 30
+
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Checkout Source
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
+          python-version: "3.12"
+          architecture: x64
 
-      - name: Install Dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-
-      - name: Package with PyInstaller
+      - name: Check Project Files
         shell: pwsh
         run: |
-          pyinstaller --onefile --windowed --clean --name FluxDown desktop.py
-          Compress-Archive -Path dist/FluxDown.exe -DestinationPath FluxDown-Windows-x64.zip
+          Get-ChildItem
+          python --version
+          python -m pip --version
 
-      - name: Upload Windows Artifact
-        uses: actions/upload-artifact@v4
+      - name: Install Dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -m pip install --upgrade pyinstaller
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -m pip list
+
+      - name: Check Python Syntax
+        shell: pwsh
+        run: |
+          python -m py_compile main.py desktop.py
+
+      - name: Check Application Imports
+        shell: pwsh
+        run: |
+          python -c "import PySide6, requests, yt_dlp, main; from main import run; print('Import check passed')"
+
+      - name: Build Windows EXE
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --onefile --name FluxDown --collect-all yt_dlp desktop.py
+
+      - name: Verify Windows EXE
+        shell: pwsh
+        run: |
+          Get-ChildItem dist
+          if (!(Test-Path "dist/FluxDown.exe")) {
+            throw "FluxDown.exe was not generated"
+          }
+
+      - name: Upload Windows EXE
+        uses: actions/upload-artifact@v6
         with:
           name: FluxDown-Windows-x64
-          path: FluxDown-Windows-x64.zip
+          path: dist/FluxDown.exe
+          if-no-files-found: error
+          retention-days: 30
 
-  build-macos:
-    name: Build macOS Apple Silicon
-    runs-on: macos-14   # 微软官方真实 M 系列 Apple Silicon 物理机
+
+  macos:
+
+    name: macOS Apple Silicon
+
+    runs-on: macos-15
+
+    timeout-minutes: 30
+
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Checkout Source
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
+          python-version: "3.12"
+          architecture: arm64
+
+      - name: Check Mac Environment
+        run: |
+          uname -m
+          sw_vers
+          python --version
+          ls -la
+          test "$(uname -m)" = "arm64"
 
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m pip install -r requirements.txt
+          python -m pip install --upgrade pyinstaller
+          python -m pip list
 
-      - name: Package with PyInstaller
+      - name: Check Python Syntax
         run: |
-          pyinstaller --onedir --windowed --clean --name FluxDown desktop.py
-          cd dist
-          zip -r ../FluxDown-macOS-AppleSilicon.zip FluxDown.app
+          python -m py_compile main.py desktop.py
 
-      - name: Upload macOS Artifact
-        uses: actions/upload-artifact@v4
+      - name: Check Application Imports
+        run: |
+          python -c "import PySide6, requests, yt_dlp, main; from main import run; print('Import check passed')"
+
+      - name: Build macOS Application
+        run: |
+          python -m PyInstaller \
+            --noconfirm \
+            --clean \
+            --windowed \
+            --onedir \
+            --name FluxDown \
+            --target-architecture arm64 \
+            --osx-bundle-identifier com.fluxdown.desktop \
+            --collect-all yt_dlp \
+            desktop.py
+
+      - name: Verify macOS Application
+        run: |
+          ls -la dist
+          test -d "dist/FluxDown.app"
+          file "dist/FluxDown.app/Contents/MacOS/FluxDown"
+
+      - name: Create DMG Installer
+        run: |
+          mkdir -p build/dmg
+
+          ditto \
+            "dist/FluxDown.app" \
+            "build/dmg/FluxDown.app"
+
+          ln -s /Applications build/dmg/Applications
+
+          hdiutil create \
+            -volname "FluxDown" \
+            -srcfolder build/dmg \
+            -ov \
+            -format UDZO \
+            "dist/FluxDown-macOS-arm64.dmg"
+
+      - name: Upload macOS DMG
+        uses: actions/upload-artifact@v6
         with:
-          name: FluxDown-macOS-AppleSilicon
-          path: FluxDown-macOS-AppleSilicon.zip
+          name: FluxDown-macOS-Apple-Silicon
+          path: dist/FluxDown-macOS-arm64.dmg
+          if-no-files-found: error
+          retention-days: 30
